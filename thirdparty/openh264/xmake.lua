@@ -38,8 +38,44 @@ package("openh264")
                 opt.shflags = "-lstdc++"
             end
 
+            -- Fix C++ standard library header not found issue on macOS
+            if package:is_plat("macosx") then
+                -- Set SDKROOT to help compiler find system headers
+                if not opt.envs.SDKROOT or opt.envs.SDKROOT == "" then
+                    local sdkroot = os.getenv("SDKROOT")
+                    if not sdkroot or sdkroot == "" then
+                        -- Try to get SDK path from xcode-select
+                        sdkroot = "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+                    end
+                    if sdkroot and sdkroot ~= "" then
+                        opt.envs.SDKROOT = sdkroot
+                    end
+                end
+                -- Set CXXFLAGS to ensure C++ standard library headers are found
+                local cxxflags = opt.envs.CXXFLAGS or ""
+                if not cxxflags:match("-stdlib=libc%+%+") then
+                    if cxxflags ~= "" then
+                        cxxflags = cxxflags .. " "
+                    end
+                    cxxflags = cxxflags .. "-stdlib=libc++"
+                    opt.envs.CXXFLAGS = cxxflags
+                end
+                -- Ensure CXX is set to clang++ for proper C++ standard library support
+                if not opt.envs.CXX or opt.envs.CXX == "" then
+                    local cxx = os.getenv("CXX")
+                    if not cxx or cxx == "" then
+                        cxx = "clang++"
+                    end
+                    opt.envs.CXX = cxx
+                end
+            end
+
             local configs = {"-Dtests=disabled"}
             table.insert(configs, "-Ddefault_library=" .. (package:config("shared") and "shared" or "static"))
+            -- Set C++ standard for meson to ensure proper C++ library detection
+            if package:is_plat("macosx") then
+                table.insert(configs, "-Dcpp_std=c++11")
+            end
             meson.install(package, configs, opt)
         else
             import("package.tools.meson").build(package, {"-Dtests=disabled"}, {buildir = "out"})
